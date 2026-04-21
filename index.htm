@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>巴士候車時間模擬系統</title>
+    <style>
+        :root {
+            --primary: #4a90e2;
+            --primary-hover: #357abd;
+            --secondary: #f39c12;
+            --secondary-hover: #d68910;
+            --success: #2ecc71;
+            --danger: #e74c3c;
+            --custom: #9b59b6;
+            --custom-hover: #8e44ad;
+            --dark: #2c3e50;
+            --light: #f8f9fa;
+            --bg-gradient: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: var(--bg-gradient);
+            color: var(--dark);
+            padding: 20px;
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* 頁面切換控制 */
+        .page {
+            display: none;
+            width: 100%;
+            max-width: 800px;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .page.active {
+            display: block;
+            opacity: 1;
+            transform: translateY(0);
+            animation: fadeIn 0.5s ease-out forwards;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* 主選單樣式 */
+        #main-menu {
+            text-align: center;
+            margin-top: 5vh;
+            background: white;
+            padding: 50px 40px;
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+        }
+        #main-menu h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+            color: var(--dark);
+        }
+        #main-menu p {
+            color: #7f8c8d;
+            margin-bottom: 40px;
+            font-size: 1.1em;
+        }
+        .menu-btn {
+            display: block;
+            width: 100%;
+            max-width: 350px;
+            margin: 0 auto 20px;
+            padding: 15px 20px;
+            font-size: 1.2em;
+            font-weight: bold;
+            color: white;
+            border: none;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+        }
+        .btn-expected { background-color: var(--success); }
+        .btn-expected:hover { background-color: #27ae60; transform: translateY(-3px); box-shadow: 0 6px 20px rgba(46, 204, 113, 0.4); }
+        
+        .btn-jam { background-color: var(--danger); }
+        .btn-jam:hover { background-color: #c0392b; transform: translateY(-3px); box-shadow: 0 6px 20px rgba(231, 76, 60, 0.4); }
+
+        .btn-custom { background-color: var(--custom); }
+        .btn-custom:hover { background-color: var(--custom-hover); transform: translateY(-3px); box-shadow: 0 6px 20px rgba(155, 89, 182, 0.4); }
+
+        /* 頂部導航列 */
+        .header-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+        .back-btn {
+            background-color: transparent;
+            color: var(--dark);
+            border: 2px solid #bdc3c7;
+            padding: 8px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: all 0.2s;
+        }
+        .back-btn:hover { background-color: #bdc3c7; color: white; }
+        h2.sim-title { margin: 0; color: var(--dark); }
+
+        /* --- 自訂班次設定頁 (多滑塊時間軸) --- */
+        .setup-container {
+            background: white;
+            padding: 40px 30px;
+            border-radius: 15px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+        }
+        
+        .timeline-display {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 30px;
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+        .time-badge {
+            padding: 8px 12px;
+            border-radius: 8px;
+            font-weight: bold;
+            font-size: 1.1em;
+            text-align: center;
+            flex: 1;
+            min-width: 60px;
+        }
+        .badge-fixed { background-color: #ecf0f1; color: #7f8c8d; border: 1px dashed #bdc3c7; }
+        .badge-moving { background-color: #f5eef8; color: var(--custom); border: 1px solid #d7bde2; transition: all 0.2s; }
+
+        .multi-slider-wrapper {
+            position: relative;
+            width: 100%;
+            height: 40px;
+            margin: 20px 0 40px;
+        }
+        .multi-slider-track {
+            position: absolute;
+            width: 100%;
+            height: 8px;
+            background: #ecf0f1;
+            border-radius: 4px;
+            top: 50%;
+            transform: translateY(-50%);
+            box-shadow: inset 0 1px 3px rgba(0,0,0,0.1);
+        }
+        .multi-slider-wrapper input[type="range"] {
+            position: absolute;
+            width: 100%;
+            top: 50%;
+            transform: translateY(-50%);
+            -webkit-appearance: none;
+            appearance: none;
+            background: transparent;
+            pointer-events: none; 
+            margin: 0;
+            z-index: 2;
+        }
+        .multi-slider-wrapper input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            background: var(--custom);
+            cursor: grab;
+            pointer-events: auto; 
+            box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+            border: 3px solid white;
+            transition: transform 0.1s;
+        }
+        .multi-slider-wrapper input[type="range"]::-moz-range-thumb {
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            background: var(--custom);
+            cursor: grab;
+            pointer-events: auto;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+            border: 3px solid white;
+            transition: transform 0.1s;
+        }
+        .multi-slider-wrapper input[type="range"]:active::-webkit-slider-thumb {
+            transform: scale(1.2);
+            cursor: grabbing;
+            z-index: 10; 
+        }
+        
+        /* 模擬頁面樣式 */
+        .controls { text-align: center; margin-bottom: 25px; }
+        .action-btn {
+            padding: 10px 20px;
+            font-size: 16px;
+            font-weight: bold;
+            cursor: pointer;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            margin: 0 5px;
+            transition: all 0.2s;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        .action-btn:hover { transform: translateY(-2px); opacity: 0.9; }
+        .action-btn:active { transform: translateY(0); }
+        .btn-primary { background-color: var(--primary); }
+        .btn-batch { background-color: var(--secondary); }
+        .btn-reset { background-color: #95a5a6; }
+        
+        .dashboard {
+            display: flex;
+            justify-content: space-between;
+            gap: 15px;
+            margin-bottom: 25px;
+        }
+        .card {
+            flex: 1;
+            background: white;
+            padding: 20px;
+            border-radius: 15px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+            text-align: center;
+            transition: transform 0.3s ease;
+        }
+        .card:hover { transform: translateY(-5px); }
+        .card-title { color: #7f8c8d; font-size: 0.9em; text-transform: uppercase; letter-spacing: 1px; }
+        .card-value { font-size: 32px; font-weight: bold; color: var(--dark); margin-top: 10px; }
+        .highlight { color: var(--primary); }
+        
+        .history-container {
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+            max-height: 400px;
+            overflow-y: auto;
+            border: 1px solid #eee;
+        }
+        table { width: 100%; border-collapse: collapse; text-align: center; }
+        th, td { padding: 15px 12px; border-bottom: 1px solid #f1f2f6; }
+        th { background-color: #f8f9fa; position: sticky; top: 0; color: #7f8c8d; font-weight: 600; z-index: 10; box-shadow: 0 2px 5px rgba(0,0,0,0.02); }
+        tr:hover { background-color: #fcfcfc; }
+        
+        @keyframes slideInRow {
+            from { opacity: 0; transform: translateX(-20px); background-color: #e8f4f8; }
+            to { opacity: 1; transform: translateX(0); background-color: transparent; }
+        }
+        .new-row { animation: slideInRow 0.5s ease-out forwards; }
+
+        .tag { font-size: 12px; padding: 4px 8px; border-radius: 20px; margin-left: 8px; font-weight: bold; display: inline-block; }
+        .tag-lucky { background-color: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+        .tag-missed { background-color: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+    </style>
+</head>
+<body>
+
+    <div id="main-menu" class="page active">
+        <h1>🚍 巴士候車模擬系統</h1>
+        <p>請選擇你要模擬的交通情境</p>
+        
+        <button class="menu-btn btn-expected" onclick="startSimulation('expected')">
+            預期情況<br><span style="font-size: 0.7em; font-weight: normal;">(每 10 分鐘一班：00, 10, 20...)</span>
+        </button>
+        
+        <button class="menu-btn btn-jam" onclick="startSimulation('jam')">
+            交通阻塞<br><span style="font-size: 0.7em; font-weight: normal;">(班次不穩：00, 15, 30, 45, 50...)</span>
+        </button>
+
+        <button class="menu-btn btn-custom" onclick="showPage('setup-page')">
+            自訂班次<br><span style="font-size: 0.7em; font-weight: normal;">(拖曳時間軸安排 7 個班次)</span>
+        </button>
+    </div>
+
+    <div id="setup-page" class="page">
+        <div class="header-bar">
+            <button class="back-btn" onclick="showPage('main-menu')">← 返回選單</button>
+            <h2 class="sim-title">設定自訂班次</h2>
+            <div style="width: 80px;"></div>
+        </div>
+        
+        <div class="setup-container">
+            <p style="text-align: center; color: #7f8c8d; margin-bottom: 20px;">
+                請在下方時間軸上拖移滑塊，自由安排中間班次。<br>
+                <small style="color: var(--danger);">* 兩班車之間最少相隔 1 分鐘，滑塊會自動彈開</small>
+            </p>
+            
+            <div class="timeline-display">
+                <div class="time-badge badge-fixed">07:00</div>
+                <div class="time-badge badge-moving" id="disp-1">07:10</div>
+                <div class="time-badge badge-moving" id="disp-2">07:20</div>
+                <div class="time-badge badge-moving" id="disp-3">07:30</div>
+                <div class="time-badge badge-moving" id="disp-4">07:40</div>
+                <div class="time-badge badge-moving" id="disp-5">07:50</div>
+                <div class="time-badge badge-fixed">08:00</div>
+            </div>
+
+            <div class="multi-slider-wrapper">
+                <div class="multi-slider-track"></div>
+                <input type="range" id="slider-1" min="1" max="59" value="10" oninput="updateSliders()">
+                <input type="range" id="slider-2" min="1" max="59" value="20" oninput="updateSliders()">
+                <input type="range" id="slider-3" min="1" max="59" value="30" oninput="updateSliders()">
+                <input type="range" id="slider-4" min="1" max="59" value="40" oninput="updateSliders()">
+                <input type="range" id="slider-5" min="1" max="59" value="50" oninput="updateSliders()">
+            </div>
+
+            <button class="menu-btn btn-custom" style="margin-top: 10px;" onclick="confirmCustomSetup()">開始模擬</button>
+        </div>
+    </div>
+
+    <div id="simulation-page" class="page">
+        <div class="header-bar">
+            <button class="back-btn" onclick="showPage('main-menu')">← 返回選單</button>
+            <h2 class="sim-title" id="modeTitle">模擬模式</h2>
+            <div style="width: 80px;"></div> 
+        </div>
+        
+        <div class="controls">
+            <button class="action-btn btn-primary" id="btnGen1">隨機生成 1 次</button>
+            <button class="action-btn btn-batch" id="btnGen100">快速生成 100 次</button>
+            <button class="action-btn btn-reset" id="btnReset">清除紀錄</button>
+        </div>
+
+        <div class="dashboard">
+            <div class="card">
+                <div class="card-title">總抽樣次數</div>
+                <div class="card-value" id="totalCount">0</div>
+            </div>
+            <div class="card">
+                <div class="card-title">平均候車時間</div>
+                <div class="card-value highlight"><span id="avgWaitTime">0.00</span> <span style="font-size: 16px; color:#7f8c8d;">分鐘</span></div>
+            </div>
+            <div class="card">
+                <div class="card-title">最新抽中時間</div>
+                <div class="card-value" id="latestDraw">-</div>
+            </div>
+        </div>
+
+        <div class="history-container">
+            <table>
+                <thead>
+                    <tr>
+                        <th>次數 #</th>
+                        <th>抵達車站時間</th>
+                        <th>搭乘班次</th>
+                        <th>候車時間 (分鐘)</th>
+                    </tr>
+                </thead>
+                <tbody id="historyTableBody">
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        // 設定巴士時間表
+        const schedules = {
+            expected: [0, 10, 20, 30, 40, 50, 60],
+            jam: [0, 15, 30, 45, 50, 55, 60],
+            custom: []
+        };
+        
+        let currentSchedule = [];
+        let totalRecords = 0;
+        let totalWaitTimeSum = 0;
+
+        // DOM 元素
+        const modeTitle = document.getElementById('modeTitle');
+        const totalCountEl = document.getElementById('totalCount');
+        const avgWaitTimeEl = document.getElementById('avgWaitTime');
+        const latestDrawEl = document.getElementById('latestDraw');
+        const historyTableBody = document.getElementById('historyTableBody');
+
+        function formatTime(minutes) {
+            let hour = 7 + Math.floor(minutes / 60);
+            let min = minutes % 60;
+            return `0${hour}:${min.toString().padStart(2, '0')}`;
+        }
+
+        // --- 防撞「碰碰車」核心邏輯 ---
+        function updateSliders() {
+            let slidersData = [];
+            // 1. 取出所有滑桿當前的值與對應 ID
+            for(let i = 1; i <= 5; i++) {
+                slidersData.push({
+                    id: i,
+                    val: parseInt(document.getElementById(`slider-${i}`).value)
+                });
+            }
+
+            // 2. 依照時間小到大排序
+            slidersData.sort((a, b) => a.val - b.val);
+            
+            // 3. 由左至右檢查，若重疊則將右邊的班次強制 +1 分鐘
+            for(let i = 1; i < 5; i++) {
+                if (slidersData[i].val <= slidersData[i-1].val) {
+                    slidersData[i].val = slidersData[i-1].val + 1;
+                }
+            }
+            
+            // 4. 邊界防呆：如果最右邊的被推爆了（大於 59），強制設為 59，並往左邊推回去
+            if (slidersData[4].val > 59) {
+                slidersData[4].val = 59;
+                for(let i = 3; i >= 0; i--) {
+                    if (slidersData[i].val >= slidersData[i+1].val) {
+                        slidersData[i].val = slidersData[i+1].val - 1;
+                    }
+                }
+            }
+
+            // 5. 將修正後且絕對不重疊的值寫回畫面
+            for(let i = 0; i < 5; i++) {
+                // 更新滑桿的實際位置
+                document.getElementById(`slider-${slidersData[i].id}`).value = slidersData[i].val;
+                // 更新上方的時間文字
+                document.getElementById(`disp-${i+1}`).innerText = formatTime(slidersData[i].val);
+            }
+            
+            // 處理圖層優先級 (讓正在拖曳的滑塊浮在最上層)
+            document.querySelectorAll('.multi-slider-wrapper input').forEach(input => {
+                input.addEventListener('mousedown', function() { this.style.zIndex = 10; });
+                input.addEventListener('mouseup', function() { this.style.zIndex = 2; });
+                input.addEventListener('touchstart', function() { this.style.zIndex = 10; });
+                input.addEventListener('touchend', function() { this.style.zIndex = 2; });
+            });
+        }
+
+        function showPage(pageId) {
+            document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+            setTimeout(() => {
+                document.getElementById(pageId).classList.add('active');
+            }, 300);
+        }
+
+        function confirmCustomSetup() {
+            let customArr = [0]; 
+            // 因為前面的邏輯已經保證不重疊且排序好了，這裡只需抓取目前顯示的時間
+            let finalVals = [];
+            for(let i = 1; i <= 5; i++) {
+                finalVals.push(parseInt(document.getElementById(`slider-${i}`).value));
+            }
+            finalVals.sort((a, b) => a - b);
+            
+            customArr = customArr.concat(finalVals);
+            customArr.push(60);  // 尾班車 08:00
+            
+            schedules.custom = customArr;
+            startSimulation('custom');
+        }
+
+        function startSimulation(mode) {
+            if (mode === 'expected') {
+                currentSchedule = schedules.expected;
+                modeTitle.innerText = "預期情況 (每 10 分鐘一班)";
+            } else if (mode === 'jam') {
+                currentSchedule = schedules.jam;
+                modeTitle.innerText = "交通阻塞 (班次不穩)";
+            } else if (mode === 'custom') {
+                currentSchedule = schedules.custom;
+                modeTitle.innerText = "自訂班次";
+            }
+            
+            resetData();
+            showPage('simulation-page');
+        }
+
+        function resetData() {
+            totalRecords = 0;
+            totalWaitTimeSum = 0;
+            totalCountEl.innerText = "0";
+            avgWaitTimeEl.innerText = "0.00";
+            latestDrawEl.innerText = "-";
+            historyTableBody.innerHTML = "";
+        }
+
+        function generateRecord() {
+            const randomMin = Math.floor(Math.random() * 60);
+            let nextBusMin;
+            let waitTime;
+            let statusTag = ""; 
+            
+            if (currentSchedule.includes(randomMin)) {
+                const isLucky = Math.random() < 0.5;
+                if (isLucky) {
+                    nextBusMin = randomMin;
+                    waitTime = 0;
+                    statusTag = '<span class="tag tag-lucky">趕上車</span>';
+                } else {
+                    nextBusMin = currentSchedule.find(m => m > randomMin);
+                    statusTag = '<span class="tag tag-missed">送車尾</span>';
+                }
+            } else {
+                nextBusMin = currentSchedule.find(m => m > randomMin);
+            }
+
+            if (nextBusMin === undefined) {
+                nextBusMin = currentSchedule[0] + 60; 
+            }
+
+            waitTime = nextBusMin - randomMin;
+
+            const drawnTimeStr = `07:${randomMin.toString().padStart(2, '0')}`;
+            const nextBusTimeStr = formatTime(nextBusMin);
+
+            totalRecords++;
+            totalWaitTimeSum += waitTime;
+
+            return { drawnTimeStr, nextBusTimeStr, waitTime, statusTag };
+        }
+
+        function updateUI(latestRecord, batchRecords = null) {
+            totalCountEl.innerText = totalRecords;
+            const avg = totalRecords === 0 ? 0 : (totalWaitTimeSum / totalRecords).toFixed(2);
+            avgWaitTimeEl.innerText = avg;
+            if (latestRecord) {
+                latestDrawEl.innerText = latestRecord.drawnTimeStr;
+            }
+
+            let htmlStr = '';
+            const recordsToRender = batchRecords ? batchRecords : [latestRecord];
+            
+            recordsToRender.forEach((rec, index) => {
+                const recordNumber = totalRecords - recordsToRender.length + index + 1;
+                const rowClass = batchRecords ? "" : "new-row";
+                
+                htmlStr = `
+                    <tr class="${rowClass}">
+                        <td style="color: #95a5a6;">${recordNumber}</td>
+                        <td><strong>${rec.drawnTimeStr}</strong></td>
+                        <td>${rec.nextBusTimeStr}</td>
+                        <td><strong class="highlight" style="font-size: 1.1em;">${rec.waitTime}</strong> ${rec.statusTag}</td>
+                    </tr>
+                ` + htmlStr;
+            });
+
+            historyTableBody.insertAdjacentHTML('afterbegin', htmlStr);
+        }
+
+        document.getElementById('btnGen1').addEventListener('click', () => {
+            const record = generateRecord();
+            updateUI(record);
+        });
+
+        document.getElementById('btnGen100').addEventListener('click', () => {
+            const batch = [];
+            for (let i = 0; i < 100; i++) {
+                batch.push(generateRecord());
+            }
+            updateUI(batch[batch.length - 1], batch);
+        });
+
+        document.getElementById('btnReset').addEventListener('click', resetData);
+        
+        updateSliders();
+    </script>
+</body>
+</html>
